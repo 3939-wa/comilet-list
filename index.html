@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="ja">
+
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>コミケお買い物リスト</title>
+    <meta name="claude:search" content="コミケ用の買い物リスト。サークル名、配置、お品書き画像、使う金額を登録して一覧にまとめ、合計額を確認できます。">
+    <style>
+
+      /* ===== 色（ここの数字を変えると全体の色が変わる） ===== */
+      :root {
+        --bg: #f4f6f8;
+        --card: #fff;
+        --text: #1c2430;
+        --sub: #647082;
+        --line: #d5dbe3;
+        --accent: #1f5fbf;
+        --on: #fff;
+        --danger: #b3261e;
+        color-scheme: light;
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px)
+      }
+
+      @media (prefers-color-scheme:dark) {
+        :root:not([data-theme="light"]) {
+          --bg: #141920;
+          --card: #1e252f;
+          --text: #e8ecf2;
+          --sub: #9aa6b8;
+          --line: #364050;
+          --accent: #7fb0ff;
+          --on: #0d1420;
+          --danger: #ff8a80;
+          color-scheme: dark
+        }
+      }
+
+      :root[data-theme="dark"] {
+        --bg: #141920;
+        --card: #1e252f;
+        --text: #e8ecf2;
+        --sub: #9aa6b8;
+        --line: #364050;
+        --accent: #7fb0ff;
+        --on: #0d1420;
+        --danger: #ff8a80;
+        color-scheme: dark
+      }
+
+      html {
+        scroll-padding-top: env(safe-area-inset-top, 0px)
+      }
+
+      /* ===== 全体 ===== */
+      * {
+        box-sizing: border-box
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font: 16px/1.6 system-ui, sans-serif
+      }
+
+      main {
+        max-width: 1200px;
+        margin: auto;
+        padding: 16px
+      }
+
+      /* ===== 上のタイトルとボタン ===== */
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px
+      }
+
+      header button {
+        white-space: nowrap
+      }
+
+      h1 {
+        font-size: 2.2rem;
+        margin: 0
+      }
+
+      /* ===== 合計の表示 ===== */
+      .total {
+        position: sticky;
+        top: env(safe-area-inset-top, 0px);
+        background: var(--bg);
+        padding: 8px 0;
+        border-bottom: 2px solid var(--accent);
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline
+      }
+
+      .total b {
+        font-size: 1.8rem
+      }
+
+      /* ===== カード ===== */
+      li {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        overflow-wrap: anywhere
+      }
+
+      /* ===== 入力欄とボタン ===== */
+      label {
+        display: block;
+        font-size: .85rem;
+        color: var(--sub);
+        margin-bottom: 8px
+      }
+
+      input {
+        display: block;
+        width: 100%;
+        font: inherit;
+        color: var(--text);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px
+      }
+
+      button {
+        font: inherit;
+        border: 1px solid var(--accent);
+        background: none;
+        color: var(--accent);
+        border-radius: 6px;
+        padding: 6px 14px;
+        cursor: pointer
+      }
+
+      button.main {
+        background: var(--accent);
+        color: var(--on)
+      }
+
+      button.del {
+        border-color: var(--danger);
+        color: var(--danger)
+      }
+
+      /* カードの列数:スマホ2〜3列、PC4〜5列 */
+
+      /* ===== カードの並べ方 ===== */
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 12px 0;
+        display: grid;
+        gap: 8px;
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+      }
+
+      @media (min-width:480px) {
+        ul {
+          grid-template-columns: repeat(3, minmax(0, 1fr))
+        }
+      }
+
+      @media (min-width:900px) {
+        ul {
+          grid-template-columns: repeat(4, minmax(0, 1fr))
+        }
+      }
+
+      @media (min-width:1150px) {
+        ul {
+          grid-template-columns: repeat(5, minmax(0, 1fr))
+        }
+      }
+
+      /* ===== カードの中身 ===== */
+      .thumb,
+      .noimg {
+        width: 100%;
+        aspect-ratio: 3/4;
+        border-radius: 4px;
+        background: var(--bg);
+        margin-bottom: 6px
+      }
+
+      .thumb {
+        object-fit: contain;
+        cursor: zoom-in
+      }
+
+      .noimg {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--sub);
+        font-size: .8rem
+      }
+
+      .space {
+        color: var(--sub);
+        font-size: .8rem
+      }
+
+      .price {
+        font-size: 1.1rem
+      }
+
+      .ops {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: auto;
+        padding-top: 6px
+      }
+
+      .ops button {
+        flex: 1;
+        padding: 4px;
+        font-size: .8rem;
+        white-space: nowrap
+      }
+
+      /* ===== 追加画面・画像の拡大 ===== */
+      dialog {
+        border: 0;
+        padding: 0;
+        border-radius: 8px;
+        max-width: 96vw;
+        max-height: 92vh;
+        background: var(--card);
+        color: var(--text)
+      }
+
+      dialog::backdrop {
+        background: rgba(0, 0, 0, .6)
+      }
+
+      #editor {
+        width: 420px
+      }
+
+      #form {
+        padding: 16px
+      }
+
+      #zoom { width: 96vw; height: 92vh; height: 92dvh; max-height: 92dvh; overflow: hidden; touch-action: none; }
+      #zoomArea { width: 100%; height: 100%; overflow: hidden; cursor: grab; }
+      #zoomImg { display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 0 0; user-select: none; }
+      #zoomClose { position: absolute; top: 8px; right: 8px; z-index: 1; background: var(--card); }
+
+      #msg,
+      #ferr {
+        color: var(--danger)
+      }
+
+      [hidden] {
+        display: none !important
+      }
+
+      /* ===== 並び替えボタン ===== */
+      .header-buttons {
+        display: flex;
+        gap: 6px;
+        align-items: center
+      }
+
+      button.small {
+        font-size: .75rem;
+        padding: 3px 8px
+      }
+
+      /* ===== ドラッグ中の見た目 ===== */
+      #editor.dragging {
+        outline: 4px dashed var(--accent);
+        outline-offset: -4px
+      }
+      header { flex-wrap: wrap; }
+      button:disabled { opacity: 0.4; }
+      #list.moving li {
+        cursor: grab;
+        touch-action: none;   /* 指で動かすとき、画面がスクロールしないようにする */
+        user-select: none;
+        border: 2px dashed var(--accent);
+      }
+      #list.moving .thumb { pointer-events: none; }
+      #list.moving .ops { display: none; }
+      #list li.dragging { opacity: 0.5; }
+      #list.deleting li { cursor: pointer; user-select: none; }
+      #list.deleting .thumb { pointer-events: none; }
+      #list.deleting .ops { display: none; }
+      #list.deleting li.selected { border: 3px solid var(--danger); }
+      #list li.selected::before { content: "✓ 選択中"; color: var(--danger); font-weight: bold; }
+
+      select { display: block; width: 100%; font: inherit; padding: 8px; }
+      #drawer { position: fixed; inset: 0 auto 0 0; margin: 0; width: 240px; height: 100%; max-height: 100%; border-radius: 0; }
+      #drawer[open] { animation: slide 0.2s; }
+      @keyframes slide { from { transform: translateX(-100%); } }
+      #areaList { padding: 16px; }
+      #areaList > button { display: block; width: 100%; margin-top: 12px; }
+      .halls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+      .halls button { padding: 6px 0; font-size: 0.8rem; }
+      .ops a { flex: 1; text-align: center; text-decoration: none; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); padding: 4px; font-size: .8rem; }
+    </style>
+
+  </head>
+
+  <body>
+    <main>
+
+      <!-- ===== タイトルとボタン ===== -->
+      <header>
+        <button type="button" class="small" id="areaBtn">☰ エリア</button>
+        <h1>コミケお買い物リスト</h1>
+        <div class="header-buttons">
+          <button type="button" class="small del" id="trash">削除</button>
+          <button type="button" class="small" id="trashCancel" hidden>やめる</button>
+          <button type="button" class="small" id="move">並び替え</button>
+          <button type="button" class="small" id="sort">並び:登録順</button>
+          <button type="button" class="main" id="add">＋ 追加</button>
+        </div>
+      </header>
+
+      <!-- ===== 合計 ===== -->
+      <div class="total"><span id="count"></span><b id="sum"></b></div>
+      <p id="msg" role="alert"></p>
+
+      <!-- ===== 追加・編集の画面 ===== -->
+      <dialog id="editor">
+
+        <form id="form">
+          <p id="ferr" role="alert"></p>
+          <label>サークル名<input id="name" required></label>
+          <label>ホール<select id="hall"></select></label>
+          <label>配置(例:A-12a)<input id="space"></label>
+          <label>使う金額(円)<input id="price" type="number" min="0" inputmode="numeric"></label>
+          <label>お品書き画像<input id="file" type="file" accept="image/*"></label>
+          <label>XのURL<input id="url" type="url" pattern="https://.*" placeholder="https://x.com/ユーザー名" title="https:// で始まるURLを貼ってください"></label>
+          <button class="main" id="save">追加する</button>
+          <button type="button" id="cancel">やめる</button>
+        </form>
+      </dialog>
+
+      <!-- ===== サークルのカード一覧 ===== -->
+      <ul id="list"></ul>
+      <p id="empty">まだサークルがありません。右上の「追加」から登録してください。</p>
+    </main>
+
+    <!-- ===== 画像の拡大 ===== -->
+    <dialog id="zoom">
+      <button type="button" id="zoomClose">✕ 閉じる</button>
+      <div id="zoomArea"><img id="zoomImg" alt="お品書き" draggable="false"></div>
+    </dialog>
+    <dialog id="drawer"><div id="areaList"></div></dialog>
+
+    <script>
+
+      // ===== 最初の準備 =====
+      const $ = id => document.getElementById(id);
+      const KEY = 'comiket-list';
+      let items = [],
+        editing = null,
+        db = null;
+
+      // 保存(画像が大きいので IndexedDB を使用)
+
+      // ===== データの保存 =====
+      function openDB() {
+        return new Promise((ok, ng) => {
+          const r = indexedDB.open(KEY, 1);
+          r.onupgradeneeded = () => r.result.createObjectStore('data');
+          r.onsuccess = () => ok(r.result);
+          r.onerror = () => ng(r.error);
+        });
+      }
+
+      function persist() {
+        const fail = () => $('msg').textContent = '保存できませんでした。ページを閉じると変更が消えます。';
+        try {
+          const tx = db.transaction('data', 'readwrite');
+          tx.objectStore('data').put(items, KEY);
+          tx.onabort = fail;
+        } catch (e) {
+          fail();
+        }
+      }
+
+      // 画像を長辺1600pxまで縮小
+
+      // ===== 画像を小さくする =====
+      async function shrink(file) {
+        const img = new Image();
+        img.src = URL.createObjectURL(file);
+        await img.decode();
+        const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = img.width * s;
+        c.height = img.height * s;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        return c.toDataURL('image/jpeg', .85);
+      }
+
+      // ===== 便利な道具 =====
+      function el(tag, props, ...kids) {
+        const e = Object.assign(document.createElement(tag), props);
+        e.append(...kids);
+        return e;
+      }
+      const yen = n => n.toLocaleString('ja-JP') + '円';
+
+      // ===== 並び替え =====
+      const sorts = [{
+          name: '登録順'
+        },
+        {
+          name: '配置順',
+          fn: (a, b) => a.space.localeCompare(b.space, 'ja', {
+            numeric: true
+          })
+        },
+        {
+          name: '金額順',
+          fn: (a, b) => b.price - a.price
+        },
+        {
+          name: '名前順',
+          fn: (a, b) => a.name.localeCompare(b.name, 'ja')
+        },
+        {
+          name:'自由順',
+          fn:(a,b) => (a.order ?? Infinity) - (b.order ?? Infinity)
+        }
+      ];
+      let sortNo = 0;
+      $('sort').onclick = () => {
+        sortNo = (sortNo + 1) % sorts.length;
+        $('sort').textContent = '並び:' + sorts[sortNo].name;
+        render();
+      };
+      // ===== 自由に並び替え =====
+      const list = $('list');
+      let moving = false;   // 並び替え中かどうか
+      let dragged = null;   // つかんでいるカード
+
+      // ボタンを押すと、並び替え中と通常を切り替える
+      $('move').onclick = () => {
+       moving = !moving;
+       $('trash').disabled = moving;
+      if (moving) {
+        setArea('');   // 並び替えは全部表示して行う
+        sortNo = sorts.findIndex(s => s.name === '自由順');
+        $('sort').textContent = '並び:自由順';
+        render();
+      }
+      list.classList.toggle('moving', moving);
+        $('move').textContent = moving ? '完了' : '並び替え';
+        $('sort').disabled = moving;
+        $('add').disabled = moving;
+        $('areaBtn').disabled = moving;
+      };
+
+      // つかむ
+      list.onpointerdown = e => {
+        if (!moving) return;
+        dragged = e.target.closest('li');
+        if (!dragged) return;
+        e.preventDefault();
+        list.setPointerCapture(e.pointerId);
+        dragged.classList.add('dragging');
+      };
+
+      // 動かす
+      list.onpointermove = e => {
+        if (!dragged) return;
+        const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('#list li');
+        if (over && over !== dragged) {
+        const cards = [...list.children];
+        if (cards.indexOf(dragged) < cards.indexOf(over)) over.after(dragged);
+        else over.before(dragged);
+      }
+      // 画面の上下の端まで持っていくと、スクロールする
+      if (e.clientY < 100) scrollBy(0, -15);
+      if (e.clientY > innerHeight - 60) scrollBy(0, 15);
+      };
+
+      // 離したら、順番を保存する
+      function drop() {
+        if (!dragged) return;
+        dragged.classList.remove('dragging');
+        dragged = null;
+        [...list.children].forEach((li, i) => li.item.order = i);
+        persist();
+      }
+      list.onpointerup = drop;
+      list.onpointercancel = drop;
+
+
+        // ===== 一括削除 =====
+      let deleting = false;        // 削除するものを選んでいる最中か
+      let sure = false;            // 1回目の確認が済んだか
+      const selected = new Set();  // 選んだサークル
+
+      function updateTrash() {
+        const n = selected.size;
+        $('trash').textContent = !deleting ? '削除' : sure ? `本当に${n}件削除` : `${n}件を削除`;
+        $('trash').disabled = deleting && n === 0;
+      }
+
+      function setDeleting(on) {
+        deleting = on;
+        sure = false;
+        selected.clear();
+        list.classList.toggle('deleting', on);
+        $('trashCancel').hidden = !on;
+        $('add').disabled = $('sort').disabled = $('move').disabled = on;
+        $('areaBtn').disabled = on;
+        updateTrash();
+        render();
+      }
+
+      $('trash').onclick = () => {
+      if (!deleting) return setDeleting(true);
+      if (!sure) {
+        sure = true;
+        return updateTrash();
+      }
+      items = items.filter(x => !selected.has(x));
+        persist();
+        setDeleting(false);
+      };
+      $('trashCancel').onclick = () => setDeleting(false);
+
+      // カードを押すと、選択と解除が切り替わる
+      list.onclick = e => {
+        const li = e.target.closest('li');
+        if (!deleting || !li) return;
+        if (selected.has(li.item)) selected.delete(li.item);
+        else selected.add(li.item);
+        li.classList.toggle('selected');
+        sure = false;
+        updateTrash();
+      };
+
+      // ===== エリアの絞り込み =====
+      const HALLS = { '東': [1,2,3,4,5,6,7], '西': [1,2], '南': [1,2,3,4] };
+      let area = '';   // ''はすべて、'東'はエリア、'東7'はホール
+      const drawer = $('drawer');
+
+      function setArea(value) {
+        area = value;
+        $('areaBtn').textContent = '☰ ' + (area || 'すべて');
+        render();
+      }
+      function areaButton(label, value) {
+        const b = el('button', { type: 'button', textContent: label });
+        b.onclick = () => { setArea(value); drawer.close(); };
+        return b;
+      }
+
+      // パネルのボタンと、ホールの選択欄を作る
+      $('areaList').append(areaButton('すべて', ''));
+      $('hall').append(new Option('未設定', ''));
+      for (const [name, nums] of Object.entries(HALLS)) {
+        const row = el('div', { className: 'halls' });
+        for (const n of nums) {
+          row.append(areaButton(name + n, name + n));
+          $('hall').append(new Option(name + n, name + n));
+        }
+        $('areaList').append(areaButton(name + 'エリア', name), row);
+      }
+
+      $('areaBtn').onclick = () => drawer.showModal();
+      drawer.onclick = e => { if (e.target === drawer) drawer.close(); };  // 外側を押すと閉じる
+
+      // ===== カードを画面に並べる =====
+      function render() {
+        const fn = sorts[sortNo].fn;
+        const shown = items.filter(x => (x.hall || x.space).startsWith(area));
+        const view = fn ? [...shown].sort(fn) : shown;
+        $('list').replaceChildren(...view.map(it => {
+
+          const edit = el('button', {
+            textContent: '編集'
+          });
+          edit.onclick = () => openEditor(it);
+          const li = el('li', {});
+          if (it.image) {
+            const img = el('img', {
+              className: 'thumb',
+              src: it.image,
+              alt: it.name + 'のお品書き'
+            });
+            img.onclick = () => openZoom(it.image);
+            li.append(img);
+          } else {
+            li.append(el('div', {
+              className: 'noimg',
+              textContent: '画像なし'
+            }));
+          }
+          const ops = el('div', { className: 'ops' }, edit);
+          if (it.url && it.url.startsWith('https://')) {
+            ops.append(el('a', { textContent: 'X', href: it.url, target: '_blank', rel: 'noopener' }));
+          }
+          li.append(
+            el('strong', {
+              textContent: it.name
+            }),
+            el('span', {
+              className: 'space',
+              textContent: [it.hall, it.space].filter(Boolean).join(' ')
+            }),
+            el('strong', {
+              className: 'price',
+              textContent: yen(it.price)
+            }),
+            ops);
+          li.item = it;   // このカードがどのデータか覚えておく
+          li.classList.toggle('selected', selected.has(it));
+          return li;
+        }));
+        $('count').textContent = shown.length + 'サークル 合計';
+        $('sum').textContent = yen(shown.reduce((a, b) => a + b.price, 0));
+        $('empty').textContent = '表示するサークルがありません。';
+        $('empty').hidden = shown.length > 0;
+      }
+
+      // ===== 追加・編集の画面を開く =====
+      function openEditor(it) {
+        editing = it;
+        $('form').reset();
+        $('ferr').textContent = '';
+        if (it) {
+          $('name').value = it.name;
+          $('space').value = it.space;
+          $('price').value = it.price;
+          $('url').value = it.url || '';
+        }
+        $('hall').value = it ? it.hall || '' : area.length > 1 ? area : '';
+        $('save').textContent = it ? '変更を保存' : '追加する';
+        $('editor').showModal();
+      }
+      $('add').onclick = () => openEditor(null);
+      $('cancel').onclick = () => $('editor').close();
+      // ===== 画像の拡大縮小 =====
+      const zoomArea = $('zoomArea');
+      const zoomImg = $('zoomImg');
+      const fingers = new Map();        // 画面に触れている指（マウス）の位置
+      let scale = 1, zx = 0, zy = 0;    // 倍率と、ずらした量
+
+      function applyZoom() {
+        // 画像が枠の外に行きすぎないようにする
+        zx = Math.min(0, Math.max(zx, zoomArea.clientWidth * (1 - scale)));
+        zy = Math.min(0, Math.max(zy, zoomArea.clientHeight * (1 - scale)));
+        zoomImg.style.transform = `translate(${zx}px, ${zy}px) scale(${scale})`;
+      }
+
+      // (cx, cy) の位置を中心に、倍率を next にする（1〜6倍）
+      function zoomAt(cx, cy, next) {
+        next = Math.min(6, Math.max(1, next));
+        const r = zoomArea.getBoundingClientRect();
+        zx = cx - r.left - (cx - r.left - zx) * next / scale;
+        zy = cy - r.top - (cy - r.top - zy) * next / scale;
+        scale = next;
+        applyZoom();
+      }
+
+      function openZoom(src) {
+        zoomImg.src = src;
+        fingers.clear();
+        scale = 1; zx = 0; zy = 0;
+        $('zoom').showModal();
+        applyZoom();
+      }
+
+      // PC：マウスホイールで拡大縮小、ダブルクリックで切り替え
+      zoomArea.onwheel = e => {
+        e.preventDefault();
+        zoomAt(e.clientX, e.clientY, scale * Math.exp(-e.deltaY * 0.001));
+      };
+      zoomArea.ondblclick = e => zoomAt(e.clientX, e.clientY, scale > 1 ? 1 : 2.5);
+
+      // 1本指（ドラッグ）で移動、2本指で拡大縮小
+      zoomArea.onpointerdown = e => {
+        zoomArea.setPointerCapture(e.pointerId);
+        fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      };
+      zoomArea.onpointermove = e => {
+        const before = fingers.get(e.pointerId);
+        if (!before) return;
+        const now = { x: e.clientX, y: e.clientY };
+        fingers.set(e.pointerId, now);
+
+        if (fingers.size === 1) {
+          zx += now.x - before.x;
+          zy += now.y - before.y;
+          applyZoom();
+        } else if (fingers.size === 2) {
+          const other = [...fingers].find(([id]) => id !== e.pointerId)[1];
+          const oldDist = Math.hypot(before.x - other.x, before.y - other.y);
+          const newDist = Math.hypot(now.x - other.x, now.y - other.y);
+          if (oldDist > 0) zoomAt((now.x + other.x) / 2, (now.y + other.y) / 2, scale * newDist / oldDist);
+        }
+      };
+      zoomArea.onpointerup = zoomArea.onpointercancel = e => fingers.delete(e.pointerId);
+
+      $('zoomClose').onclick = () => $('zoom').close();
+
+
+      // ===== ドラッグ＆ドロップ =====
+      const editor = $('editor');
+      editor.ondragover = e => {
+        e.preventDefault(); // これがないとドロップできない
+        editor.classList.add('dragging');
+      };
+      editor.ondragleave = e => {
+        if (!editor.contains(e.relatedTarget)) editor.classList.remove('dragging');
+      };
+      editor.ondrop = e => {
+        e.preventDefault(); // ブラウザが画像を開くのを防ぐ
+        editor.classList.remove('dragging');
+        const f = e.dataTransfer.files[0];
+        if (f && f.type.startsWith('image/')) {
+          $('file').files = e.dataTransfer.files; // ファイル欄に入れる
+          $('ferr').textContent = '';
+        } else {
+          $('ferr').textContent = '画像ファイルをドロップしてください。';
+        }
+      };
+
+      // ===== 「追加する」「保存」を押したとき =====
+      $('form').onsubmit = async e => {
+        e.preventDefault();
+        $('ferr').textContent = '';
+        const target = editing,
+          file = $('file').files[0];
+        const data = {
+          url: $('url').value.trim(),
+          hall: $('hall').value,
+          name: $('name').value.trim(),
+          space: $('space').value.trim(),
+          price: Number($('price').value) || 0
+        };
+        $('save').disabled = true;
+        try {
+          if (file) data.image = await shrink(file);
+          if (target) Object.assign(target, data);
+          else items.push({
+            image: '',
+            ...data
+          });
+          $('editor').close();
+          persist();
+          render();
+        } catch (err) {
+          $('ferr').textContent = 'この画像は読み込めませんでした。JPEGかPNGを選んでください。';
+        }
+        $('save').disabled = false;
+      };
+
+      // ===== ページを開いたときの読み込み =====
+      (async () => {
+        $('add').disabled = true;
+        try {
+          db = await openDB();
+          items = await new Promise((ok, ng) => {
+            const r = db.transaction('data').objectStore('data').get(KEY);
+            r.onsuccess = () => ok(r.result || []);
+            r.onerror = () => ng(r.error);
+          });
+        } catch (e) {
+          db = null;
+          $('msg').textContent = '保存データを使えません。この画面を閉じると内容が消えます。';
+        }
+        $('add').disabled = false;
+        render();
+      })();
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      }
+    </script>
+  </body>
+
+</html>
