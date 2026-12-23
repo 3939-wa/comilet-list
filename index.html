@@ -86,7 +86,7 @@
       }
 
       h1 {
-        font-size: 2.2rem;
+        font-size: clamp(1.2rem, 5vw, 2.2rem);
         margin: 0
       }
 
@@ -314,8 +314,11 @@
       .halls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
       .halls button { padding: 6px 0; font-size: 0.8rem; }
       .ops a { flex: 1; text-align: center; text-decoration: none; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent); padding: 4px; font-size: .8rem; }
+      #backup { display: flex; gap: 8px; padding: 16px; border-top: 1px solid var(--line); }
+      #list.size-l { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
+      #list.size-s { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+      #list.size-s .price { font-size: .9rem; }
     </style>
-
   </head>
 
   <body>
@@ -323,7 +326,10 @@
 
       <!-- ===== タイトルとボタン ===== -->
       <header>
-        <button type="button" class="small" id="areaBtn">☰ エリア</button>
+        <div class="header-buttons">
+          <button type="button" class="small" id="areaBtn">☰ エリア</button>
+          <button type="button" class="small" id="size">大きさ:中</button>
+        </div>
         <h1>コミケお買い物リスト</h1>
         <div class="header-buttons">
           <button type="button" class="small del" id="trash">削除</button>
@@ -344,6 +350,7 @@
         <form id="form">
           <p id="ferr" role="alert"></p>
           <label>サークル名<input id="name" required></label>
+          <label>何日目<select id="day"></select></label>
           <label>ホール<select id="hall"></select></label>
           <label>配置(例:A-12a)<input id="space"></label>
           <label>使う金額(円)<input id="price" type="number" min="0" inputmode="numeric"></label>
@@ -364,7 +371,14 @@
       <button type="button" id="zoomClose">✕ 閉じる</button>
       <div id="zoomArea"><img id="zoomImg" alt="お品書き" draggable="false"></div>
     </dialog>
-    <dialog id="drawer"><div id="areaList"></div></dialog>
+    <dialog id="drawer">
+      <div id="areaList"></div>
+      <div id="backup">
+        <button type="button" id="export">書き出し</button>
+        <button type="button" id="import">読み込み</button>
+        <input type="file" id="importFile" accept=".json" hidden>
+      </div>
+    </dialog>
 
     <script>
 
@@ -464,6 +478,7 @@
        moving = !moving;
        $('trash').disabled = moving;
       if (moving) {
+        day = '';
         setArea('');   // 並び替えは全部表示して行う
         sortNo = sorts.findIndex(s => s.name === '自由順');
         $('sort').textContent = '並び:自由順';
@@ -565,7 +580,7 @@
 
       function setArea(value) {
         area = value;
-        $('areaBtn').textContent = '☰ ' + (area || 'すべて');
+        $('areaBtn').textContent = '☰ ' + ([day && day + '日目', area].filter(Boolean).join(' ') || 'すべて');
         render();
       }
       function areaButton(label, value) {
@@ -585,14 +600,51 @@
         }
         $('areaList').append(areaButton(name + 'エリア', name), row);
       }
+      let day = '';   // ''は全日
+      const dayRow = el('div', { className: 'halls' });
+      $('day').append(new Option('未設定', ''));
+      for (const d of ['', '1', '2', '3']) {
+        const b = el('button', { type: 'button', textContent: d ? d + '日目' : '全日' });
+        b.onclick = () => { day = d; setArea(area); drawer.close(); };
+        dayRow.append(b);
+        if (d) $('day').append(new Option(d + '日目', d));
+      }
+      $('areaList').prepend(dayRow);
 
       $('areaBtn').onclick = () => drawer.showModal();
       drawer.onclick = e => { if (e.target === drawer) drawer.close(); };  // 外側を押すと閉じる
 
+
+      // ===== 書き出し・読み込み =====
+      $('export').onclick = () => {
+        const blob = new Blob([JSON.stringify(items)], { type: 'application/json' });
+        const a = el('a', { href: URL.createObjectURL(blob), download: 'comiket-list.json' });
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      };
+      $('import').onclick = () => $('importFile').click();
+      $('importFile').onchange = async () => {
+        try {
+          const data = JSON.parse(await $('importFile').files[0].text());
+          if (!data.every(x => typeof x.name === 'string' && typeof x.space === 'string' && typeof x.price === 'number')) throw new Error();
+          if (confirm(`今の${items.length}件を消して、${data.length}件を読み込みますか？`)) {
+            items = data;
+            persist();
+            day = '';
+            setArea('');
+            drawer.close();
+          }
+        } catch (e) {
+          alert('このファイルは読み込めませんでした。');
+        }
+        $('importFile').value = '';
+      };
+
+
       // ===== カードを画面に並べる =====
       function render() {
         const fn = sorts[sortNo].fn;
-        const shown = items.filter(x => (x.hall || x.space).startsWith(area));
+        const shown = items.filter(x => (x.hall || x.space).startsWith(area) && (!day || x.day === day));
         const view = fn ? [...shown].sort(fn) : shown;
         $('list').replaceChildren(...view.map(it => {
 
@@ -625,7 +677,7 @@
             }),
             el('span', {
               className: 'space',
-              textContent: [it.hall, it.space].filter(Boolean).join(' ')
+              textContent: [it.day && it.day + '日目', it.hall, it.space].filter(Boolean).join(' ')
             }),
             el('strong', {
               className: 'price',
@@ -654,6 +706,7 @@
           $('url').value = it.url || '';
         }
         $('hall').value = it ? it.hall || '' : area.length > 1 ? area : '';
+        $('day').value = it ? it.day || '' : day;
         $('save').textContent = it ? '変更を保存' : '追加する';
         $('editor').showModal();
       }
@@ -752,6 +805,7 @@
         const target = editing,
           file = $('file').files[0];
         const data = {
+          day: $('day').value,
           url: $('url').value.trim(),
           hall: $('hall').value,
           name: $('name').value.trim(),
@@ -796,6 +850,22 @@
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('sw.js').catch(() => {});
       }
+      // ===== カードの大きさ =====
+      const SIZES = [['中', ''], ['大', 'size-l'], ['小', 'size-s']];
+      let sizeNo = 0;
+      try { sizeNo = Number(localStorage.getItem('cardSize')) % 3 || 0; } catch (e) {}
+
+      function applySize() {
+        $('list').classList.remove('size-l', 'size-s');
+        if (SIZES[sizeNo][1]) $('list').classList.add(SIZES[sizeNo][1]);
+        $('size').textContent = '大きさ:' + SIZES[sizeNo][0];
+      }
+      $('size').onclick = () => {
+        sizeNo = (sizeNo + 1) % 3;
+        applySize();
+        try { localStorage.setItem('cardSize', sizeNo); } catch (e) {}
+      };
+      applySize();
     </script>
   </body>
 
