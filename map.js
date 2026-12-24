@@ -148,11 +148,10 @@ function drawMap() {
   const found = list.filter(it => deskOf(it).desk), lost = list.filter(it => !deskOf(it).desk);
 
   const cells = Object.entries(desks[hall]).map(([key, p]) =>
-    `<rect x="${p.x - p.w / 2 + .3}" y="${p.y - p.h / 2 + .3}" width="${p.w - .6}" height="${p.h - .6}" rx="1.5" fill="#9edfe0"/>` +
+    `<rect x="${p.x - p.w / 2 + .5}" y="${p.y - p.h / 2 + .5}" width="${p.w - 1}" height="${p.h - 1}" rx="3" fill="${candy(key[0])}"/>` +
     `<text class="num" x="${p.x}" y="${p.y}">${key.slice(1)}</text>`).join('');
   const badges = labels[hall].map(l =>
-    `<rect x="${l.x - 10}" y="${l.y - 10}" width="20" height="20" rx="6" fill="#fff"/><text x="${l.x}" y="${l.y}" font-size="14" fill="#222">${l.name}</text>`).join('');
-  const line = found.map(it => { const p = deskOf(it).desk; return p.x + ',' + p.y; }).join(' ');
+    `<circle cx="${l.x}" cy="${l.y}" r="11" fill="#fff" stroke="${candy(l.name)}" stroke-width="3"/><text x="${l.x}" y="${l.y}" font-size="13" fill="#7a4a63">${l.name}</text>`).join('');
   const r = 6 / Math.sqrt(mapZoom);
   const pins = found.map((it, i) => {
     const p = deskOf(it).desk;
@@ -162,7 +161,7 @@ function drawMap() {
       `<text x="${p.x}" y="${p.y}" font-size="${r}" fill="#fff">${i + 1}</text></g>`;
   }).join('');
 
-  $('mapStage').innerHTML = `<svg viewBox="${vx} ${vy} ${vw} ${vh}" style="width:${mapZoom * 100}%" class="${mapZoom >= 2.5 ? 'close' : ''}">` +
+  $('mapStage').innerHTML = `<svg viewBox="${vx} ${vy} ${vw} ${vh}" style="width:${mapZoom * 100}%; height:${mapZoom * 100}%" class="${mapZoom >= 2.5 ? 'close' : ''}">` +
     cells + badges + pins + '</svg>';
   if (lost.length) $('mapMsg').textContent = '場所が不明：' + lost.map(it => `${it.name}（${it.space || '配置なし'}）`).join('、');
 }
@@ -190,8 +189,11 @@ function openMap(it) {
   const p = it && deskOf(it).desk;
   if (!p) { $('mapStage').scrollTo(0, 0); return; }
   const s = $('mapStage'), [vx, vy, vw] = MAPS[hall].view, k = s.firstChild.clientWidth / vw;
-  s.scrollLeft = (p.x - vx) * k - s.clientWidth / 2;
-  s.scrollTop = (p.y - vy) * k - s.clientHeight / 2;
+    const s = $('mapStage'), [vx, vy, vw, vh] = MAPS[hall].view, svg = s.firstChild;
+  const k = Math.min(svg.clientWidth / vw, svg.clientHeight / vh);   // 図の倍率
+  const left = (svg.clientWidth - vw * k) / 2, top = (svg.clientHeight - vh * k) / 2;   // 余白
+  s.scrollLeft = left + (p.x - vx) * k - s.clientWidth / 2;
+  s.scrollTop = top + (p.y - vy) * k - s.clientHeight / 2;
 }
 
 $('mapStage').onclick = e => {
@@ -217,3 +219,29 @@ const openBtn = el('button', { type: 'button', textContent: 'マップを開く'
 openBtn.style.cssText = 'display:block; width:calc(100% - 32px); margin:0 16px 16px;';
 openBtn.onclick = () => { drawer.close(); openMap(); };
 drawer.append(openBtn);
+
+// ===== かわいい見た目 =====
+function candy(c) {   // ブロックごとに色を順番に変える
+  const colors = ['#ffc2d9', '#bde8d6', '#ffe3a3', '#d9ccff', '#bfe0ff'];
+  return colors[c.charCodeAt(0) % colors.length];
+}
+document.head.append(el('style', { textContent: `
+  #mapDlg { background: #fff0f6; color: #7a4a63; font-family: "Hiragino Maru Gothic ProN", "BIZ UDGothic", sans-serif; }
+  #mapDlg button, #mapDlg select { background: #fff; color: #c2447a; border: 2px solid #ffadcc; border-radius: 999px; padding: 4px 14px; }
+  #mapStage { margin: 0 8px 8px; border: 3px solid #ffadcc; border-radius: 20px; cursor: grab; user-select: none;
+    background: radial-gradient(#ffd9e8 2px, transparent 3px) 0 0 / 22px 22px, #fffaf3; }
+  #mapStage .num { fill: #6b3f56; }
+`}));
+
+// ===== マウスで押したまま動かすと移動 =====
+let hand = null;
+$('mapStage').onpointerdown = e => {
+  const s = $('mapStage');
+  if (e.pointerType === 'mouse' && e.button === 0) hand = { x: e.clientX, y: e.clientY, left: s.scrollLeft, top: s.scrollTop };
+};
+window.addEventListener('pointermove', e => {
+  if (!hand) return;
+  $('mapStage').scrollLeft = hand.left - (e.clientX - hand.x);
+  $('mapStage').scrollTop = hand.top - (e.clientY - hand.y);
+});
+window.addEventListener('pointerup', () => hand = null);
