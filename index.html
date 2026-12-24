@@ -318,6 +318,23 @@
       #list.size-l { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
       #list.size-s { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
       #list.size-s .price { font-size: .9rem; }
+      #prev, #next { position: absolute; top: 50%; transform: translateY(-50%); z-index: 1; background: var(--card); font-size: 1.8rem; }
+      #prev { left: 8px; }
+      #next { right: 8px; }
+      #list li { position: relative; }
+      .back { display: none; position: absolute; inset: 0; flex-direction: column; gap: 4px; padding: 8px; background: var(--card); border-radius: 8px; }
+      li.flipped .back { display: flex; }
+      .back .map { padding: 4px; font-size: .8rem; }
+      .back textarea { flex: 1; min-height: 0; width: 100%; resize: none; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+      #list.moving .back, #list.deleting .back { display: none; }
+      #list .price { border: none; padding: 0; text-align: left; color: var(--text); font-weight: bold; }
+      /* 大きさが中と大のとき、金額の反応する幅を編集ボタンに合わせる */
+      #list:not(.size-s) .price { align-self: flex-start; min-width: max-content; width: 100%; }
+      #list:not(.size-s) li:has(.ops a) .price { width: calc(50% - 2px); }
+      #list li[data-pri="1"] { border: 3px solid #d62828; }
+      #list li[data-pri="2"] { border: 3px solid #f77f00; }
+      #list li[data-pri="3"] { border: 3px solid #1d6fd1; }
+      #list li[data-pri="4"] { border: 3px solid #8a5a2b; }
     </style>
   </head>
 
@@ -354,7 +371,14 @@
           <label>ホール<select id="hall"></select></label>
           <label>配置(例:A-12a)<input id="space"></label>
           <label>使う金額(円)<input id="price" type="number" min="0" inputmode="numeric"></label>
-          <label>お品書き画像<input id="file" type="file" accept="image/*"></label>
+          <label>お品書き画像(複数選べます)<input id="file" type="file" accept="image/*" multiple></label>
+          <label>ほしい度<select id="pri">
+            <option value="">未設定</option>
+            <option value="1">絶対にほしい</option>
+            <option value="2">ほしい</option>
+            <option value="3">余裕があればほしい</option>
+            <option value="4">なくてもいい</option>
+          </select></label>
           <label>XのURL<input id="url" type="url" pattern="https://.*" placeholder="https://x.com/ユーザー名" title="https:// で始まるURLを貼ってください"></label>
           <button class="main" id="save">追加する</button>
           <button type="button" id="cancel">やめる</button>
@@ -370,6 +394,8 @@
     <dialog id="zoom">
       <button type="button" id="zoomClose">✕ 閉じる</button>
       <div id="zoomArea"><img id="zoomImg" alt="お品書き" draggable="false"></div>
+      <button type="button" id="prev">‹</button>
+      <button type="button" id="next">›</button>
     </dialog>
     <dialog id="drawer">
       <div id="areaList"></div>
@@ -440,14 +466,30 @@
       const yen = n => n.toLocaleString('ja-JP') + '円';
 
       // ===== 並び替え =====
+
+            // ホールの順番（並べ替えたいときはここを変える）
+      const HALL_ORDER = ['東7','東1','東2','東3','東4','東5','東6','西1','西2','南1','南2','南3','南4'];
+
+      // 配置を「ホールの順位」と「ブロック・番号」に分ける
+      function placeKey(it) {
+        const text = it.space.normalize('NFKC').trim();   // 全角を半角にそろえる
+        const found = text.match(/^[東西南]\d/);
+        const hall = it.hall || (found ? found[0] : '');
+        let rank = HALL_ORDER.indexOf(hall);
+        if (rank < 0) rank = HALL_ORDER.length;           // ホール不明は最後
+        const rest = text.replace(/^[東西南]\d?/, '').replace(/[-‐−–—ー\s]/g, '');
+        return { rank, rest };
+      }
+
       const sorts = [{
           name: '登録順'
         },
         {
           name: '配置順',
-          fn: (a, b) => a.space.localeCompare(b.space, 'ja', {
-            numeric: true
-          })
+          fn: (a, b) => {
+            const x = placeKey(a), y = placeKey(b);
+            return x.rank - y.rank || x.rest.localeCompare(y.rest, 'ja', { numeric: true });
+          }
         },
         {
           name: '金額順',
@@ -462,6 +504,7 @@
           fn:(a,b) => (a.order ?? Infinity) - (b.order ?? Infinity)
         }
       ];
+      sorts.push({ name: '優先度順', fn: (a, b) => (a.pri || 9) - (b.pri || 9) });   // 足す
       let sortNo = 0;
       $('sort').onclick = () => {
         sortNo = (sortNo + 1) % sorts.length;
@@ -602,14 +645,47 @@
       }
       let day = '';   // ''は全日
       const dayRow = el('div', { className: 'halls' });
+      dayRow.style.gridTemplateColumns = 'repeat(3, 1fr)';
       $('day').append(new Option('未設定', ''));
-      for (const d of ['', '1', '2', '3']) {
+      for (const d of ['1', '2', '3']) {
         const b = el('button', { type: 'button', textContent: d ? d + '日目' : '全日' });
         b.onclick = () => { day = d; setArea(area); drawer.close(); };
         dayRow.append(b);
         if (d) $('day').append(new Option(d + '日目', d));
       }
-      $('areaList').prepend(dayRow);
+      $('areaList').prepend(dayRow);   // 日にちのボタンをパネルの一番上に置く
+            // ===== パネルのボタンの色（左の名前ごとに指定） =====
+      const BTN_COLORS = {
+        '1日目': '#d9480f',
+        '2日目': '#2b8a3e',
+        '3日目': '#7048e8',
+        'すべて': '#555555',
+        '東エリア': '#c92a2a',
+        '東1': '#c92a2a',
+        '東2': '#c92a2a',
+        '東3': '#c92a2a',
+        '東4': '#c92a2a',
+        '東5': '#c92a2a',
+        '東6': '#c92a2a',
+        '東7': '#c92a2a',
+        '西エリア': '#1864ab',
+        '西1': '#1864ab',
+        '西2': '#1864ab',
+        '南エリア': '#2b8a3e',
+        '南1': '#2b8a3e',
+        '南2': '#2b8a3e',
+        '南3': '#2b8a3e',
+        '南4': '#2b8a3e',
+        '書き出し': '#0b7285',
+        '読み込み': '#862e9c'
+      };
+      document.querySelectorAll('#drawer button').forEach(b => {
+        const color = BTN_COLORS[b.textContent];
+        if (!color) return;
+        b.style.background = color;
+        b.style.borderColor = color;
+        b.style.color = '#ffffff';   // 文字の色
+      });
 
       $('areaBtn').onclick = () => drawer.showModal();
       drawer.onclick = e => { if (e.target === drawer) drawer.close(); };  // 外側を押すと閉じる
@@ -640,6 +716,59 @@
         $('importFile').value = '';
       };
 
+      // ===== 画像のローテーション =====
+      let tick = 0;
+      const pics = it => it.images?.length ? it.images : it.image ? [it.image] : [];
+      setInterval(() => {
+        if (moving || deleting) return;
+        tick++;
+        document.querySelectorAll('#list .thumb').forEach(img => {
+          if (img.photos.length > 1) img.src = img.photos[tick % img.photos.length];
+        });
+      }, 3000);   // 3000 = 3秒
+
+      // ===== カードの裏面 =====
+      const flipped = new Set();   // 裏返っているカード
+      let memoTimer;
+
+      function makeBack(it) {
+        const memo = el('textarea', { value: it.memo || '', placeholder: '買いたいもの' });
+        memo.oninput = () => {
+          it.memo = memo.value;
+          clearTimeout(memoTimer);
+          memoTimer = setTimeout(persist, 500);   // 入力が止まったら保存
+        };
+        const map = el('button', { type: 'button', className: 'map', textContent: 'マップ' });
+        map.onclick = () => openMap(it);
+        return el('div', { className: 'back' },
+          map,
+          el('span', { className: 'space', textContent: 'MEMO' }),
+          memo);
+      }
+
+      // 90度まで回して、面を入れ替えて、戻す
+      function flip(li, it) {
+        const turn = (from, to) => li.animate(
+          [{ transform: `rotateY(${from}deg)` }, { transform: `rotateY(${to}deg)` }], 150);
+        turn(0, 90).onfinish = () => {
+          if (flipped.has(it)) flipped.delete(it);
+          else flipped.add(it);
+          li.classList.toggle('flipped');
+          turn(-90, 0);
+        };
+      }
+
+      // 金額だけを変更する
+      function changePrice(it) {
+        if (moving || deleting) return;
+        const text = prompt(it.name + ' の金額', it.price);
+        if (text === null) return;   // キャンセル
+        const n = Number(text.normalize('NFKC').replace(/[,円\s]/g, ''));
+        if (text.trim() === '' || !Number.isInteger(n) || n < 0) return alert('0以上の数字を入力してください。');
+        it.price = n;
+        persist();
+        render();
+      }
 
       // ===== カードを画面に並べる =====
       function render() {
@@ -653,19 +782,14 @@
           });
           edit.onclick = () => openEditor(it);
           const li = el('li', {});
-          if (it.image) {
-            const img = el('img', {
-              className: 'thumb',
-              src: it.image,
-              alt: it.name + 'のお品書き'
-            });
-            img.onclick = () => openZoom(it.image);
+          const photos = pics(it);
+          if (photos.length) {
+            const img = el('img', { className: 'thumb', src: photos[tick % photos.length], alt: it.name + 'のお品書き' });
+            img.photos = photos;
+            img.onclick = () => openZoom(photos, tick % photos.length);
             li.append(img);
           } else {
-            li.append(el('div', {
-              className: 'noimg',
-              textContent: '画像なし'
-            }));
+            li.append(el('div', { className: 'noimg', textContent: '画像なし' }));
           }
           const ops = el('div', { className: 'ops' }, edit);
           if (it.url && it.url.startsWith('https://')) {
@@ -679,11 +803,20 @@
               className: 'space',
               textContent: [it.day && it.day + '日目', it.hall, it.space].filter(Boolean).join(' ')
             }),
-            el('strong', {
+            el('button', {
+              type: 'button',
               className: 'price',
-              textContent: yen(it.price)
+              textContent: yen(it.price),
+              onclick: () => changePrice(it)
             }),
             ops);
+          li.append(makeBack(it));
+          li.classList.toggle('flipped', flipped.has(it));
+          li.onclick = e => {
+            if (moving || deleting || e.target.closest('button, a, img, textarea')) return;
+            flip(li, it);
+          };
+          li.dataset.pri = it.pri || '';
           li.item = it;   // このカードがどのデータか覚えておく
           li.classList.toggle('selected', selected.has(it));
           return li;
@@ -704,6 +837,7 @@
           $('space').value = it.space;
           $('price').value = it.price;
           $('url').value = it.url || '';
+          $('pri').value = it.pri || '';
         }
         $('hall').value = it ? it.hall || '' : area.length > 1 ? area : '';
         $('day').value = it ? it.day || '' : day;
@@ -735,13 +869,25 @@
         applyZoom();
       }
 
-      function openZoom(src) {
-        zoomImg.src = src;
+      let gallery = [], page = 0;
+
+      function showPage(n) {
+        page = (n + gallery.length) % gallery.length;  // 端まで行ったら反対側へ
+        zoomImg.src = gallery[page];
         fingers.clear();
         scale = 1; zx = 0; zy = 0;
-        $('zoom').showModal();
         applyZoom();
       }
+
+      function openZoom(photos, start) {
+        gallery = photos;
+        $('prev').hidden = $('next').hidden = photos.length < 2;
+        $('zoom').showModal();
+        showPage(start);
+      }
+
+      $('prev').onclick = () => showPage(page - 1);
+      $('next').onclick = () => showPage(page + 1);
 
       // PC：マウスホイールで拡大縮小、ダブルクリックで切り替え
       zoomArea.onwheel = e => {
@@ -789,9 +935,11 @@
       editor.ondrop = e => {
         e.preventDefault(); // ブラウザが画像を開くのを防ぐ
         editor.classList.remove('dragging');
-        const f = e.dataTransfer.files[0];
-        if (f && f.type.startsWith('image/')) {
-          $('file').files = e.dataTransfer.files; // ファイル欄に入れる
+        const added = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/'));
+        if (added.length) {
+          const box = new DataTransfer();   // ファイルをまとめる入れ物
+          [...$('file').files, ...added].forEach(f => box.items.add(f));
+          $('file').files = box.files;      // 前の分＋今回の分
           $('ferr').textContent = '';
         } else {
           $('ferr').textContent = '画像ファイルをドロップしてください。';
@@ -803,10 +951,11 @@
         e.preventDefault();
         $('ferr').textContent = '';
         const target = editing,
-          file = $('file').files[0];
+          files = [...$('file').files];
         const data = {
           day: $('day').value,
           url: $('url').value.trim(),
+          pri: $('pri').value,
           hall: $('hall').value,
           name: $('name').value.trim(),
           space: $('space').value.trim(),
@@ -814,7 +963,10 @@
         };
         $('save').disabled = true;
         try {
-          if (file) data.image = await shrink(file);
+          if (files.length) {
+            data.images = await Promise.all(files.map(shrink));
+            data.image = '';
+          }
           if (target) Object.assign(target, data);
           else items.push({
             image: '',
@@ -867,6 +1019,7 @@
       };
       applySize();
     </script>
+    <script src="map.js"></script>
   </body>
 
 </html>
