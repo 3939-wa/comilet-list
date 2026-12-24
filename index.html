@@ -335,6 +335,9 @@
       #list li[data-pri="2"] { border: 3px solid #f77f00; }
       #list li[data-pri="3"] { border: 3px solid #1d6fd1; }
       #list li[data-pri="4"] { border: 3px solid #8a5a2b; }
+      .dots { display: flex; justify-content: space-around; gap: 2px; }
+      .dots .dot { width: 22%; max-width: 28px; aspect-ratio: 1; padding: 0; border: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 45%); }
+      .dots .dot.on { outline: 3px solid var(--text); }
     </style>
   </head>
 
@@ -628,7 +631,7 @@
       }
       function areaButton(label, value) {
         const b = el('button', { type: 'button', textContent: label });
-        b.onclick = () => { setArea(value); drawer.close(); };
+        b.onclick = () => { if (label === 'すべて') day = ''; setArea(value); drawer.close(); };
         return b;
       }
 
@@ -740,10 +743,23 @@
         };
         const map = el('button', { type: 'button', className: 'map', textContent: 'マップ' });
         map.onclick = () => openMap(it);
+        const dots = el('div', { className: 'dots' });
+        for (const [n, color] of [['1', '#d62828'], ['2', '#f77f00'], ['3', '#1d6fd1'], ['4', '#8a5a2b']]) {
+          const dot = el('button', { type: 'button', value: n, className: it.pri === n ? 'dot on' : 'dot' });
+          dot.style.setProperty('--c', color);
+          dot.onclick = () => {
+            it.pri = it.pri === n ? '' : n;          // もう一度押すと解除
+            dots.closest('li').dataset.pri = it.pri; // 枠の色を変える
+            [...dots.children].forEach(d => d.classList.toggle('on', d.value === it.pri));
+            persist();
+          };
+          dots.append(dot);
+        }
         return el('div', { className: 'back' },
           map,
           el('span', { className: 'space', textContent: 'MEMO' }),
-          memo);
+          memo,
+          dots);
       }
 
       // 90度まで回して、面を入れ替えて、戻す
