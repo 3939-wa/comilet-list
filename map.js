@@ -129,18 +129,37 @@ Object.keys(MAPS).forEach(h => $('mapHall').append(new Option(h, h)));
 let mapZoom = 1, mapFocus = null;
 const groupOf = h => !h ? '' : h === '東7' ? '東7' : h[0] === '東' ? '東123' : h[0] + '12';
 
+// 机を a と b の半分に分ける（a は番号が小さい側）
+function halfOf(hall, key, side) {
+  const d = desks[hall], p = d[key], n = Number(key.slice(1));
+  const next = d[key[0] + (n + 1)], prev = d[key[0] + (n - 1)];
+  let axis = p.w === 13 ? 'y' : 'x';   // 島の机
+  if (p.w === p.h) {                   // 壁の机は、隣の机がある向きで分ける
+    const q = next && Math.hypot(next.x - p.x, next.y - p.y) < 30 ? next : prev;
+    axis = q && Math.abs(q.x - p.x) > Math.abs(q.y - p.y) ? 'x' : 'y';
+  }
+  let step = next ? next[axis] - p[axis] : 0;
+  if (Math.abs(step) < 1 || Math.abs(step) > 30) step = prev ? p[axis] - prev[axis] : 1;
+  const sign = (step < 0 ? -1 : 1) * (side === 'a' ? -1 : 1);
+  const size = axis === 'x' ? 'w' : 'h';
+  return { ...p, [size]: p[size] / 2, [axis]: p[axis] + sign * p[size] / 4 };
+}
+
 // サークルの配置から、地図上の机を探す
 function deskOf(it) {
   const { rank, rest } = placeKey(it);
   const hall = groupOf(HALL_ORDER[rank]);
-  const m = rest.match(/^(\D)0*(\d+)/);
+  const m = rest.match(/^(\D)0*(\d+)([a-z]*)/i);
   if (!hall || !m) return { hall, desk: null };
   let c = m[1];
   if (hall === '東7') c = c.toUpperCase();
   else if (hall === '南12') c = c.toLowerCase();
   else if (hall === '西12') c = c.replace(/[ァ-ヶ]/, k => String.fromCharCode(k.charCodeAt(0) - 96));
   else c = c.replace(/[ぁ-ゖ]/, k => String.fromCharCode(k.charCodeAt(0) + 96));
-  return { hall, desk: desks[hall][c + m[2]] || null };
+  const key = c + m[2], side = m[3].toLowerCase();
+  if (!desks[hall][key]) return { hall, desk: null };
+  // a か b だけならその半分、ab や指定なしなら机の真ん中
+  return { hall, desk: side === 'a' || side === 'b' ? halfOf(hall, key, side) : desks[hall][key] };
 }
 
 function drawMap() {
@@ -149,11 +168,13 @@ function drawMap() {
   if (sorts[sortNo].fn) list = list.sort(sorts[sortNo].fn);   // 今の「並び」の順に回る
   const found = list.filter(it => deskOf(it).desk), lost = list.filter(it => !deskOf(it).desk);
 
-  const cells = Object.entries(desks[hall]).map(([key, p]) =>
-    `<rect x="${p.x - p.w / 2 + .5}" y="${p.y - p.h / 2 + .5}" width="${p.w - 1}" height="${p.h - 1}" rx="3" fill="${candy(key[0])}"/>` +
-    `<text class="num" x="${p.x}" y="${p.y}">${key.slice(1)}</text>`).join('');
+  const cells = Object.keys(desks[hall]).map(key => ['a', 'b'].map(side => {
+    const p = halfOf(hall, key, side);
+    return `<rect class="desk" x="${p.x - p.w / 2 + .3}" y="${p.y - p.h / 2 + .3}" width="${p.w - .6}" height="${p.h - .6}" rx="1"/>` +
+      `<text class="num" x="${p.x}" y="${p.y}">${key.slice(1).padStart(2, '0')}${side}</text>`;
+  }).join('')).join('');
   const badges = labels[hall].map(l =>
-    `<circle cx="${l.x}" cy="${l.y}" r="11" fill="#fff" stroke="${candy(l.name)}" stroke-width="3"/><text x="${l.x}" y="${l.y}" font-size="13" fill="#7a4a63">${l.name}</text>`).join('');
+    `<circle class="badge" cx="${l.x}" cy="${l.y}" r="11"/><text class="bname" x="${l.x}" y="${l.y}">${l.name}</text>`).join('');
   const r = 6 / Math.sqrt(mapZoom);
   const pins = found.map((it, i) => {
     const p = deskOf(it).desk;
@@ -256,19 +277,17 @@ openBtn.style.cssText = 'display:block; width:calc(100% - 32px); margin:0 16px 1
 openBtn.onclick = () => { drawer.close(); openMap(); };
 drawer.append(openBtn);
 
-// ===== かわいい見た目 =====
-function candy(c) {   // ブロックごとに色を順番に変える
-  const colors = ['#ffc2d9', '#bde8d6', '#ffe3a3', '#d9ccff', '#bfe0ff'];
-  return colors[c.charCodeAt(0) % colors.length];
-}
+// ===== 見た目（リストの画面と同じ色を使う） =====
 document.head.append(el('style', { textContent: `
-  #mapDlg { background: #fff0f6; color: #7a4a63; font-family: "Hiragino Maru Gothic ProN", "BIZ UDGothic", sans-serif; }
-  #mapDlg button, #mapDlg select { background: #fff; color: #c2447a; border: 2px solid #ffadcc; border-radius: 999px; padding: 4px 14px; }
-  #mapStage { margin: 0 8px 8px; border: 3px solid #ffadcc; border-radius: 20px; cursor: grab; user-select: none;
-    background: radial-gradient(#ffd9e8 2px, transparent 3px) 0 0 / 22px 22px, #fffaf3; }
-  #mapStage .num { fill: #6b3f56; }
+  #mapDlg { background: var(--bg); color: var(--text); }
+  #mapDlg button, #mapDlg select { background: var(--bg); color: var(--accent); border: 1px solid var(--accent); border-radius: 6px; padding: 6px 14px; }
+  #mapStage { margin: 0 8px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); cursor: grab; user-select: none; }
+  #mapStage .desk { fill: var(--card); stroke: var(--accent); stroke-width: .4; }
+  #mapStage .num { fill: var(--text); font-size: 4px; }
+  #mapStage .badge { fill: var(--accent); }
+  #mapStage .bname { fill: var(--on); font-size: 13px; }
+  #mapStage g circle { stroke-width: .8; }
 `}));
-
 // ===== マウスで押したまま動かすと移動 =====
 let hand = null;
 $('mapStage').onpointerdown = e => {
@@ -291,7 +310,7 @@ for (const [value, label] of [['1', '1日目'], ['2', '2日目'], ['3', '3日目
   dayBar.append(b);
 }
 $('mapDlg').prepend(dayBar);
-document.head.append(el('style', { textContent: '#mapDlg button.on { background: #ff6fa5; color: #fff; }' }));
+document.head.append(el('style', { textContent: '#mapDlg button.on { background: var(--accent); color: var(--on); }' }));
 function showDay() {   // 選んでいる日のボタンに色を付ける
   [...dayBar.children].forEach(b => b.classList.toggle('on', b.value === mapDay));
 }
