@@ -94,6 +94,7 @@
       .total {
         position: sticky;
         top: env(safe-area-inset-top, 0px);
+        z-index: 5;   /* 足す：カードより手前に表示する */
         background: var(--bg);
         padding: 8px 0;
         border-bottom: 2px solid var(--accent);
@@ -338,6 +339,7 @@
       .dots { display: flex; justify-content: space-around; gap: 2px; }
       .dots .dot { width: 22%; max-width: 28px; aspect-ratio: 1; padding: 0; border: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 45%); }
       .dots .dot.on { outline: 3px solid var(--text); }
+      body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 5; }
     </style>
   </head>
 
