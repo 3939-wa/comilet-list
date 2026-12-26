@@ -85,6 +85,9 @@ function addWall(hall, name, runs) {
   }
 }
 for (const [hall, m] of Object.entries(MAPS)) addWall(hall, ...m.wall);
+addWall('西12', 'あ', WA);
+addWall('西12', 'め', WA.map(([a, b, x1, y1, x2, y2]) => [a, b, 1317 - x1, y1, 1317 - x2, y2]));
+
 // ===== 地図の回転（180度か90度） =====
 function rotate(hall, deg) {
   const [vx, vy, vw, vh] = MAPS[hall].view, cx = vx + vw / 2, cy = vy + vh / 2;
@@ -188,8 +191,7 @@ function openMap(it) {
   drawMap();
   const p = it && deskOf(it).desk;
   if (!p) { $('mapStage').scrollTo(0, 0); return; }
-  const s = $('mapStage'), [vx, vy, vw] = MAPS[hall].view, k = s.firstChild.clientWidth / vw;
-    const s = $('mapStage'), [vx, vy, vw, vh] = MAPS[hall].view, svg = s.firstChild;
+  const s = $('mapStage'), [vx, vy, vw, vh] = MAPS[hall].view, svg = s.firstChild;
   const k = Math.min(svg.clientWidth / vw, svg.clientHeight / vh);   // 図の倍率
   const left = (svg.clientWidth - vw * k) / 2, top = (svg.clientHeight - vh * k) / 2;   // 余白
   s.scrollLeft = left + (p.x - vx) * k - s.clientWidth / 2;
