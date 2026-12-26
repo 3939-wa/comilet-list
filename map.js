@@ -101,7 +101,6 @@ function rotate(hall, deg) {
 rotate('東123', 180);
 rotate('西12', 180);
 rotate('南12', 90);
-addWall('西12', 'あ', WA);
 addWall('西12', 'め', WA.map(([a, b, x1, y1, x2, y2]) => [a, b, 1317 - x1, y1, 1317 - x2, y2]));
 
 // 見た目と画面
@@ -146,7 +145,7 @@ function deskOf(it) {
 
 function drawMap() {
   const hall = $('mapHall').value, [vx, vy, vw, vh] = MAPS[hall].view;
-  let list = items.filter(it => deskOf(it).hall === hall && (!day || it.day === day));
+  let list = items.filter(it => deskOf(it).hall === hall && (it.day || '') === mapDay);
   if (sorts[sortNo].fn) list = list.sort(sorts[sortNo].fn);   // 今の「並び」の順に回る
   const found = list.filter(it => deskOf(it).desk), lost = list.filter(it => !deskOf(it).desk);
 
@@ -170,19 +169,33 @@ function drawMap() {
 }
 
 // 画面の中心を保ったまま拡大縮小する
-function setZoom(z) {
-  const s = $('mapStage');
-  const next = Math.min(8, Math.max(0.4, z)), k = next / mapZoom;
-  const cx = s.scrollLeft + s.clientWidth / 2, cy = s.scrollTop + s.clientHeight / 2;
+// (cx, cy) の位置を中心に拡大縮小する（省略すると画面の中心）
+function setZoom(z, cx, cy) {
+  const s = $('mapStage'), svg = s.firstChild, box = s.getBoundingClientRect();
+  const x = cx === undefined ? s.clientWidth / 2 : cx - box.left;
+  const y = cy === undefined ? s.clientHeight / 2 : cy - box.top;
+  const next = Math.min(8, Math.max(1, z)), k = next / mapZoom;
+  const px = s.scrollLeft + x, py = s.scrollTop + y;
   mapZoom = next;
-  drawMap();
-  s.scrollLeft = cx * k - s.clientWidth / 2;
-  s.scrollTop = cy * k - s.clientHeight / 2;
+  // 地図は作り直さず、大きさだけ変える
+  svg.style.width = svg.style.height = mapZoom * 100 + '%';
+  svg.classList.toggle('close', mapZoom >= 2.5);
+  const r = 6 / Math.sqrt(mapZoom);
+  svg.querySelectorAll('g[data-i]').forEach(g => {
+    const circles = g.querySelectorAll('circle');
+    if (circles.length > 1) circles[0].setAttribute('r', r * 2);
+    circles[circles.length - 1].setAttribute('r', r);
+    g.querySelector('text').setAttribute('font-size', r);
+  });
+  s.scrollLeft = px * k - x;
+  s.scrollTop = py * k - y;
 }
 
 // it を渡すと、そのサークルの場所を開く
 function openMap(it) {
   mapFocus = it || null;
+  mapDay = it ? it.day || '' : day || '1';
+  showDay();
   mapZoom = it ? 3 : 1;
   const hall = it ? deskOf(it).hall : groupOf(area);
   if (MAPS[hall]) $('mapHall').value = hall;
@@ -202,15 +215,36 @@ $('mapStage').onclick = e => {
   const g = e.target.closest('g[data-i]');
   if (g) { const it = items[g.dataset.i]; $('mapMsg').textContent = `${it.space} ${it.name}`; }
 };
-let pinch = 0;   // 2本指の間の距離
-$('mapStage').ontouchmove = e => {
+// PC：マウスホイールで拡大縮小
+$('mapStage').onwheel = e => {
+  e.preventDefault();
+  setZoom(mapZoom * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+};
+
+// スマホ：指2本。動かしている間は見た目だけ拡大し、離したら確定する
+let pinch = null;
+$('mapStage').ontouchstart = e => {
   if (e.touches.length !== 2) return;
+  const [a, b] = e.touches, svg = $('mapStage').firstChild, box = svg.getBoundingClientRect();
+  const x = (a.clientX + b.clientX) / 2, y = (a.clientY + b.clientY) / 2;
+  pinch = { start: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x, y, ratio: 1 };
+  svg.style.transformOrigin = `${x - box.left}px ${y - box.top}px`;
+  svg.style.willChange = 'transform';
+};
+$('mapStage').ontouchmove = e => {
+  if (!pinch || e.touches.length !== 2) return;
   e.preventDefault();
   const [a, b] = e.touches, d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-  if (pinch) setZoom(mapZoom * d / pinch);
-  pinch = d;
+  pinch.ratio = Math.min(8 / mapZoom, Math.max(1 / mapZoom, d / pinch.start));
+  $('mapStage').firstChild.style.transform = `scale(${pinch.ratio})`;
 };
-$('mapStage').ontouchend = () => pinch = 0;
+$('mapStage').ontouchend = $('mapStage').ontouchcancel = () => {
+  if (!pinch) return;
+  const svg = $('mapStage').firstChild;
+  svg.style.transform = svg.style.willChange = '';
+  setZoom(mapZoom * pinch.ratio, pinch.x, pinch.y);
+  pinch = null;
+};
 $('mapHall').onchange = () => { mapFocus = null; $('mapMsg').textContent = ''; drawMap(); };
 $('mapIn').onclick = () => setZoom(mapZoom * 1.5);
 $('mapOut').onclick = () => setZoom(mapZoom / 1.5);
@@ -247,3 +281,17 @@ window.addEventListener('pointermove', e => {
   $('mapStage').scrollTop = hand.top - (e.clientY - hand.y);
 });
 window.addEventListener('pointerup', () => hand = null);
+
+// ===== 日にちの切り替え =====
+let mapDay = '1';   // ''は未設定
+const dayBar = el('div', { className: 'mapBar' });
+for (const [value, label] of [['1', '1日目'], ['2', '2日目'], ['3', '3日目'], ['', '未設定']]) {
+  const b = el('button', { type: 'button', value, textContent: label });
+  b.onclick = () => { mapDay = value; mapFocus = null; $('mapMsg').textContent = ''; showDay(); drawMap(); };
+  dayBar.append(b);
+}
+$('mapDlg').prepend(dayBar);
+document.head.append(el('style', { textContent: '#mapDlg button.on { background: #ff6fa5; color: #fff; }' }));
+function showDay() {   // 選んでいる日のボタンに色を付ける
+  [...dayBar.children].forEach(b => b.classList.toggle('on', b.value === mapDay));
+}
