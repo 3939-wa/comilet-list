@@ -188,6 +188,7 @@ function drawMap() {
   $('mapStage').innerHTML = `<svg viewBox="${vx} ${vy} ${vw} ${vh}" style="width:${mapZoom * 100}%; height:${mapZoom * 100}%" class="${mapZoom >= 2.5 ? 'close' : ''}">` +
     cells + badges + pins + '</svg>';
   if (lost.length) $('mapMsg').textContent = '場所が不明：' + lost.map(it => `${it.name}（${it.space || '配置なし'}）`).join('、');
+    showInfo(mapFocus);
 }
 
 // 画面の中心を保ったまま拡大縮小する
@@ -228,7 +229,7 @@ function openMap(it) {
 
 $('mapStage').onclick = e => {
   const g = e.target.closest('g[data-i]');
-  if (g) { const it = items[g.dataset.i]; $('mapMsg').textContent = `${it.space} ${it.name}`; }
+  if (g) showInfo(items[g.dataset.i]);
 };
 // PC：マウスホイールで拡大縮小
 $('mapStage').onwheel = e => {
@@ -308,3 +309,36 @@ document.head.append(el('style', { textContent: '#mapDlg button.on { background:
 function showDay() {   // 選んでいる日のボタンに色を付ける
   [...dayBar.children].forEach(b => b.classList.toggle('on', b.value === mapDay));
 }
+// ===== 上の欄：左にボタン、右に選んだサークルの画像と名前 =====
+const mapThumb = el('img', { id: 'mapThumb', alt: 'お品書き', hidden: true });
+const [barDay, barTools, barMsg] = $('mapDlg').querySelectorAll('.mapBar');
+const mapHead = el('div', { id: 'mapHead' },
+  el('div', { id: 'mapBtns' }, barDay, barTools),
+  el('div', { id: 'mapInfo' }, mapThumb, $('mapMsg')));
+barMsg.remove();
+$('mapDlg').prepend(mapHead);
+
+// it があれば名前と画像を表示する。なければ画像を隠す
+function showInfo(it) {
+  const photos = !it ? [] : it.images?.length ? it.images : it.image ? [it.image] : [];
+  mapThumb.hidden = !photos.length;
+  if (photos.length) mapThumb.src = photos[0];
+  mapThumb.onclick = () => openZoom(photos, 0);   // 押すと拡大
+  $('mapMsg').classList.toggle('big', !!it);
+  if (it) $('mapMsg').textContent = `${it.space} ${it.name}`;
+}
+
+document.head.append(el('style', { textContent: `
+  #mapHead { display: flex; gap: 12px; height: 108px; flex-shrink: 0; padding: 4px 8px; overflow: hidden; }
+  #mapBtns { flex-shrink: 0; }
+  #mapBtns .mapBar { padding: 3px 0; }
+  #mapInfo { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  #mapThumb { height: 100%; max-width: 120px; object-fit: contain; cursor: zoom-in; }
+  #mapMsg { max-height: 100%; overflow: auto; overflow-wrap: anywhere; font-size: .85rem; }
+  #mapMsg.big { font-size: 1.6rem; font-weight: bold; }
+  @media (max-width: 700px) {   /* スマホは、ボタンの下に表示する */
+    #mapHead { flex-direction: column; gap: 4px; height: 178px; }
+    #mapInfo { flex: none; height: 72px; }
+    #mapMsg.big { font-size: 1.15rem; }
+  }
+`}));
