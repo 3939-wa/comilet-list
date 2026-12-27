@@ -346,6 +346,10 @@
       #drawer .todayBtn { display: block; width: calc(100% - 32px); margin: 0 16px 16px; padding: 16px 0; font-size: 1.2rem; font-weight: bold; }
       #drawer .todayPicks { grid-template-columns: repeat(3, 1fr); margin: 0 16px 16px; }
       #drawer .todayPicks button { padding: 12px 0; font-size: 1rem; }
+            /* 当日モードをパネルの下端に置く */
+      #drawer[open] { display: flex; flex-direction: column; }
+      #drawer > * { flex-shrink: 0; }
+      #drawer .todayBtn { margin-top: auto; }
     </style>
   </head>
 
