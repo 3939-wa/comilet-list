@@ -332,7 +332,7 @@ document.head.append(el('style', { textContent: `
   #mapHead { display: flex; gap: 12px; height: 108px; flex-shrink: 0; padding: 4px 8px; overflow: hidden; }
   #mapBtns { flex-shrink: 0; }
   #mapBtns .mapBar { padding: 3px 0; }
-  #mapInfo { flex: 1; min-width: 0; display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; }
+  #mapInfo { flex: 1; min-width: 0; display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; padding-right: 24px;}
   #mapMsg { min-width: 0; text-align: right; }
   #mapThumb { height: 100%; max-width: 120px; object-fit: contain; cursor: zoom-in; }
   #mapMsg { max-height: 100%; overflow: auto; overflow-wrap: anywhere; font-size: .85rem; }
