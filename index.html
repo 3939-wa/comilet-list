@@ -340,6 +340,12 @@
       .dots .dot { width: 22%; max-width: 28px; aspect-ratio: 1; padding: 0; border: none; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 45%); }
       .dots .dot.on { outline: 3px solid var(--text); }
       body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--bg); z-index: 5; }
+      .ops button.visit { border: 2px solid var(--danger); color: var(--danger); font-weight: bold; }
+      #list li.visited { filter: grayscale(1); opacity: .65; }
+      body.today .total { border-bottom-color: var(--danger); }
+      #drawer .todayBtn { display: block; width: calc(100% - 32px); margin: 0 16px 16px; padding: 16px 0; font-size: 1.2rem; font-weight: bold; }
+      #drawer .todayPicks { grid-template-columns: repeat(3, 1fr); margin: 0 16px 16px; }
+      #drawer .todayPicks button { padding: 12px 0; font-size: 1rem; }
     </style>
   </head>
 
@@ -627,6 +633,7 @@
       const drawer = $('drawer');
 
       function setArea(value) {
+        if (today) day = today;
         area = value;
         $('areaBtn').textContent = '☰ ' + ([day && day + '日目', area].filter(Boolean).join(' ') || 'すべて');
         render();
@@ -691,6 +698,43 @@
         b.style.borderColor = color;
         b.style.color = '#ffffff';   // 文字の色
       });
+
+            // ===== 当日モード =====
+      let today = '';   // ''は通常、'1'〜'3'は当日モードの日
+      try { today = localStorage.getItem('todayMode') || ''; } catch (e) {}
+      if (today) day = today;
+
+      const todayBtn = el('button', { type: 'button', className: 'todayBtn' });
+      const todayPicks = el('div', { className: 'halls todayPicks', hidden: true });
+      for (const d of ['1', '2', '3']) {
+        const b = el('button', { type: 'button', textContent: d + '日目' });
+        b.onclick = () => setToday(d);
+        todayPicks.append(b);
+      }
+      // パネルの一番下に置く（「マップを開く」より下になるよう、読み込み後に追加）
+      document.addEventListener('DOMContentLoaded', () => drawer.append(todayBtn, todayPicks));
+
+      function showToday() {
+        document.body.classList.toggle('today', today !== '');
+        todayBtn.textContent = today ? '当日モード 終わり' : '当日モード';
+        todayPicks.hidden = true;
+        [...dayRow.children].forEach((b, i) => b.disabled = today !== '' && String(i + 1) !== today);
+      }
+      function setToday(d) {
+        today = d;
+        day = d;
+        try { localStorage.setItem('todayMode', d); } catch (e) {}
+        $('move').disabled = d !== '';
+        showToday();
+        setArea('');
+        drawer.close();
+      }
+      todayBtn.onclick = () => {
+        if (today) setToday('');
+        else todayPicks.hidden = !todayPicks.hidden;
+      };
+      showToday();
+      if (today) $('areaBtn').textContent = '☰ ' + today + '日目';
 
       $('areaBtn').onclick = () => drawer.showModal();
       drawer.onclick = e => { if (e.target === drawer) drawer.close(); };  // 外側を押すと閉じる
@@ -793,7 +837,8 @@
         const fn = sorts[sortNo].fn;
         const shown = items.filter(x => (x.hall || x.space).startsWith(area) && (!day || x.day === day));
         const view = fn ? [...shown].sort(fn) : shown;
-        $('list').replaceChildren(...view.map(it => {
+        const ordered = today ? [...view].sort((a, b) => !!a.visited - !!b.visited) : view;
+        $('list').replaceChildren(...ordered.map(it => {
 
           const edit = el('button', {
             textContent: '編集'
@@ -835,6 +880,17 @@
             flip(li, it);
           };
           li.dataset.pri = it.pri || '';
+          if (today) {
+            edit.textContent = it.visited ? '戻す' : '行った';
+            edit.className = 'visit';
+            edit.onclick = () => {
+              it.visited = !it.visited;
+              persist();
+              render();
+            };
+            $('move').disabled = true;
+          }
+          li.classList.toggle('visited', today !== '' && !!it.visited);
           li.item = it;   // このカードがどのデータか覚えておく
           li.classList.toggle('selected', selected.has(it));
           return li;
