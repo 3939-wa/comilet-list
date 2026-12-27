@@ -168,21 +168,22 @@ function drawMap() {
   if (sorts[sortNo].fn) list = list.sort(sorts[sortNo].fn);   // 今の「並び」の順に回る
   const found = list.filter(it => deskOf(it).desk), lost = list.filter(it => !deskOf(it).desk);
 
+    // ほしい度の高い順に、サークルと机の場所を用意する
+  const spots = found.map(it => [it, deskOf(it).desk]).sort((a, b) => (a[0].pri || 9) - (b[0].pri || 9));
   const cells = Object.keys(desks[hall]).map(key => ['a', 'b'].map(side => {
     const p = halfOf(hall, key, side);
-    return `<rect class="desk" x="${p.x - p.w / 2 + .3}" y="${p.y - p.h / 2 + .3}" width="${p.w - .6}" height="${p.h - .6}" rx="1"/>` +
-      `<text class="num" x="${p.x}" y="${p.y}">${key.slice(1).padStart(2, '0')}${side}</text>`;
+    // この半分の机にサークルがあるか
+    const hit = spots.find(([, d]) => Math.abs(d.x - p.x) <= d.w / 2 && Math.abs(d.y - p.y) <= d.h / 2);
+    const color = hit && (PRI_COLORS[hit[0].pri] || '#777');
+    return `<g ${hit ? `data-i="${items.indexOf(hit[0])}"` : ''}>` +
+      `<rect class="desk" x="${p.x - p.w / 2 + .3}" y="${p.y - p.h / 2 + .3}" width="${p.w - .6}" height="${p.h - .6}" rx="1" ${hit ? `style="fill:${color}; stroke:${color}"` : ''}/>` +
+      `<text class="num" x="${p.x}" y="${p.y}" ${hit ? 'style="fill:#fff"' : ''}>${key.slice(1).padStart(2, '0')}${side}</text></g>`;
   }).join('')).join('');
   const badges = labels[hall].map(l =>
     `<circle class="badge" cx="${l.x}" cy="${l.y}" r="11"/><text class="bname" x="${l.x}" y="${l.y}">${l.name}</text>`).join('');
-  const r = 6 / Math.sqrt(mapZoom);
-  const pins = found.map((it, i) => {
-    const p = deskOf(it).desk;
-    return `<g data-i="${items.indexOf(it)}">` +
-      (it === mapFocus ? `<circle cx="${p.x}" cy="${p.y}" r="${r * 2}" fill="none" stroke="#ffb703" stroke-width="3"/>` : '') +
-      `<circle cx="${p.x}" cy="${p.y}" r="${r}" fill="${PRI_COLORS[it.pri] || '#555'}" stroke="#fff" stroke-width="1.5"/>` +
-      `<text x="${p.x}" y="${p.y}" font-size="${r}" fill="#fff">${i + 1}</text></g>`;
-  }).join('');
+  // カードの「マップ」から開いたサークルだけ、円で囲む
+  const f = mapFocus && deskOf(mapFocus).desk;
+  const pins = f ? `<circle cx="${f.x}" cy="${f.y}" r="11" fill="none" stroke="#ffb703" stroke-width="2" pointer-events="none"/>` : '';
 
   $('mapStage').innerHTML = `<svg viewBox="${vx} ${vy} ${vw} ${vh}" style="width:${mapZoom * 100}%; height:${mapZoom * 100}%" class="${mapZoom >= 2.5 ? 'close' : ''}">` +
     cells + badges + pins + '</svg>';
@@ -201,13 +202,6 @@ function setZoom(z, cx, cy) {
   // 地図は作り直さず、大きさだけ変える
   svg.style.width = svg.style.height = mapZoom * 100 + '%';
   svg.classList.toggle('close', mapZoom >= 2.5);
-  const r = 6 / Math.sqrt(mapZoom);
-  svg.querySelectorAll('g[data-i]').forEach(g => {
-    const circles = g.querySelectorAll('circle');
-    if (circles.length > 1) circles[0].setAttribute('r', r * 2);
-    circles[circles.length - 1].setAttribute('r', r);
-    g.querySelector('text').setAttribute('font-size', r);
-  });
   s.scrollLeft = px * k - x;
   s.scrollTop = py * k - y;
 }
