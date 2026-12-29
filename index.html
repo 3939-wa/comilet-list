@@ -350,6 +350,7 @@
       #drawer[open] { display: flex; flex-direction: column; }
       #drawer > * { flex-shrink: 0; }
       #drawer .todayBtn { margin-top: auto; }
+      #sum { cursor: pointer; }
     </style>
   </head>
 
@@ -836,6 +837,13 @@
         render();
       }
 
+            // ===== 合計と使った金額の切り替え =====
+      let spentOnly = false;   // trueなら、行ったサークルだけ合計する
+      $('sum').onclick = () => {
+        spentOnly = !spentOnly;
+        render();
+      };
+
       // ===== カードを画面に並べる =====
       function render() {
         const fn = sorts[sortNo].fn;
@@ -894,13 +902,14 @@
             };
             $('move').disabled = true;
           }
-          li.classList.toggle('visited', today !== '' && !!it.visited);
+          li.classList.toggle('visited', !!it.visited);
           li.item = it;   // このカードがどのデータか覚えておく
           li.classList.toggle('selected', selected.has(it));
           return li;
         }));
-        $('count').textContent = shown.length + 'サークル 合計';
-        $('sum').textContent = yen(shown.reduce((a, b) => a + b.price, 0));
+        const counted = spentOnly ? shown.filter(x => x.visited) : shown;
+        $('count').textContent = counted.length + (spentOnly ? 'サークル 使った金額' : 'サークル 合計');
+        $('sum').textContent = yen(counted.reduce((a, b) => a + b.price, 0));
         $('empty').textContent = '表示するサークルがありません。';
         $('empty').hidden = shown.length > 0;
       }
